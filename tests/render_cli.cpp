@@ -15,6 +15,9 @@ int main (int argc, char** argv) {
     size_t got; long bad = 0;
     while ((got = fread (in.data(), sizeof (float) * 2, (size_t) block, stdin)) > 0) {
         for (size_t i = 0; i < got; ++i) { L[i] = in[2 * i]; R[i] = in[2 * i + 1]; }
+        if (argc > 6) { // modo debug: escribe frase/bloom por muestra
+            for (size_t i = 0; i < got; ++i) { float a = L[i], b = R[i]; e.process (&a, &b, 1); L[i] = e.phraseLevel(); R[i] = e.bloomLevel(); }
+        } else
         e.process (L.data(), R.data(), (int) got);
         for (size_t i = 0; i < got; ++i) { if (!std::isfinite (L[i]) || !std::isfinite (R[i])) ++bad; in[2 * i] = L[i]; in[2 * i + 1] = R[i]; }
         fwrite (in.data(), sizeof (float) * 2, got, stdout);
