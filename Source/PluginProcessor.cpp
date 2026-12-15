@@ -1,4 +1,4 @@
-// VELVET 0.4 — plugin minimo (Fase 2): interfaz generica, motor VelvetDSP.h
+// VELVET 0.5 — plugin minimo (Fase 2): interfaz generica, motor VelvetDSP.h
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "VelvetDSP.h"
 
@@ -23,6 +23,10 @@ public:
                    juce::AudioParameterFloatAttributes().withLabel ("ms")));
         l.add (std::make_unique<P> (juce::ParameterID { "tone", 1 }, "Tono", R (2000, 16000, 1, 0.4f), 7000.0f,
                    juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        l.add (std::make_unique<P> (juce::ParameterID { "hold", 1 }, "Retencion", R (40, 400, 1), 100.0f,
+                   juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        l.add (std::make_unique<P> (juce::ParameterID { "bloom", 1 }, "Floracion", R (100, 1000, 1), 300.0f,
+                   juce::AudioParameterFloatAttributes().withLabel ("ms")));
         return l;
     }
 
@@ -74,6 +78,8 @@ private:
         p.decay = state.getRawParameterValue ("decay")->load();
         p.predelayMs = state.getRawParameterValue ("predelay")->load();
         p.toneHz = state.getRawParameterValue ("tone")->load();
+        p.shape.holdMs = state.getRawParameterValue ("hold")->load();
+        p.shape.bloomMs = state.getRawParameterValue ("bloom")->load();
         return p;
     }
     juce::AudioProcessorValueTreeState state;

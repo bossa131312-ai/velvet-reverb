@@ -114,12 +114,12 @@ private:
     std::array<Delay, 8> lines; std::array<OnePoleLP, 8> lp;
 };
 
-// Forma de la respiracion (dB y tiempos). Valores por defecto = ronda 3.
+// Forma de la respiracion (dB y tiempos). Por defecto = "exagerada" (acertada a ciegas el 15-12-2026).
 struct BreathShape {
-    float platePhDb = -1.0f, plateEndDb = -12.0f;
-    float earlyPhDb = -10.0f;
-    float latePhDb = -26.0f, lateEndDb = 6.0f;
-    float bloomMs = 450.0f, holdMs = 150.0f;
+    float platePhDb = -1.0f, plateEndDb = 0.0f;
+    float earlyPhDb = -20.0f;
+    float latePhDb = -40.0f, lateEndDb = 12.0f;
+    float bloomMs = 300.0f, holdMs = 100.0f;
 };
 
 struct Params {
@@ -167,6 +167,8 @@ public:
         hall.setDecay (p.decay);
         plate.setDamping (std::min (p.toneHz, 0.45f * fs));
         hall.setDamping (std::min (p.toneHz * 0.8f, 0.45f * fs));
+        bloomSlew.set (std::clamp (p.shape.bloomMs, 20.0f, 2000.0f), 40.0f, fs);
+        holdSamples = (int) (std::clamp (p.shape.holdMs, 10.0f, 1000.0f) * 0.001f * fs);
         if (snap) gMix.z = p.mix;
     }
     // Indicadores para la interfaz (0..1)
