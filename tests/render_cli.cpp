@@ -10,7 +10,8 @@ int main (int argc, char** argv) {
     velvet::Params p; p.breathe = (float) atof (argv[3]);
     if (argc > 4) p.mix = (float) atof (argv[4]);
     if (argc > 5) p.decay = (float) atof (argv[5]);
-    velvet::Engine e; e.prepare (fs, block); e.setParams (p, true);
+    if (getenv ("VELVET_EXTREME")) { auto& s = p.shape; s.plateEndDb = (float) atof (getenv ("VELVET_PLATEEND") ? getenv ("VELVET_PLATEEND") : "0"); s.earlyPhDb = -20; s.latePhDb = -40; s.lateEndDb = 12; s.bloomMs = (float) atof (getenv ("VELVET_BLOOM") ? getenv ("VELVET_BLOOM") : "700"); s.holdMs = (float) atof (getenv ("VELVET_HOLD") ? getenv ("VELVET_HOLD") : "200"); }
+    velvet::Engine e; e.setParams (p, true); e.prepare (fs, block); e.setParams (p, true);
     std::vector<float> in ((size_t) block * 2), L ((size_t) block), R ((size_t) block);
     size_t got; long bad = 0;
     while ((got = fread (in.data(), sizeof (float) * 2, (size_t) block, stdin)) > 0) {

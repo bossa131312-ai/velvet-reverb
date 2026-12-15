@@ -1,4 +1,4 @@
-// VELVET 0.3 — plugin minimo (Fase 2): interfaz generica, motor VelvetDSP.h
+// VELVET 0.4 — plugin minimo (Fase 2): interfaz generica, motor VelvetDSP.h
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "VelvetDSP.h"
 

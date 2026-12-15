@@ -114,12 +114,21 @@ private:
     std::array<Delay, 8> lines; std::array<OnePoleLP, 8> lp;
 };
 
+// Forma de la respiracion (dB y tiempos). Valores por defecto = ronda 3.
+struct BreathShape {
+    float platePhDb = -1.0f, plateEndDb = -12.0f;
+    float earlyPhDb = -10.0f;
+    float latePhDb = -26.0f, lateEndDb = 6.0f;
+    float bloomMs = 450.0f, holdMs = 150.0f;
+};
+
 struct Params {
     float mix = 0.25f;        // 0..1
     float decay = 3.5f;       // s (hall); la placa usa una fraccion
     float predelayMs = 20.0f; // 0..150
     float breathe = 0.7f;     // 0..1 (0 = reverb normal)
     float toneHz = 7000.0f;   // amortiguacion
+    BreathShape shape;
 };
 
 class Engine {
@@ -141,9 +150,9 @@ public:
         env.setMs (8.0f, fs);
         refFall = 6.0f / fs;
         phSlew.set (30.0f, 60.0f, fs);
-        bloomSlew.set (450.0f, 40.0f, fs);
+        bloomSlew.set (params.shape.bloomMs, 40.0f, fs);
         for (auto* s : { &gPlate, &gEarly, &gLate, &gMix }) s->set (20.0f, 20.0f, fs);
-        holdSamples = (int) (0.15f * fs);
+        holdSamples = (int) (params.shape.holdMs * 0.001f * fs);
         reset();
         setParams (params, true);
     }
@@ -183,9 +192,13 @@ public:
             float bloom = bloomSlew.process (1.0f - ph);            // crece despacio al acabar la frase
 
             // --- ganancias de respiracion (dB) escaladas por el mando ---
-            float tp = gPlate.process (dbToGain (b * (-1.0f * ph - 12.0f * (1.0f - ph))));
-            float te = gEarly.process (dbToGain (b * (-10.0f * ph)));
-            float tl = gLate.process  (dbToGain (b * (-26.0f * (1.0f - bloom) + 6.0f * bloom)));
+            const auto& sh = params.shape;
+            // Mezcla lineal (no en dB) entre "cantando" y "final de frase": asi el hall sube
+            // de verdad al principio de la pausa, antes de que su cola se apague.
+            auto lin = [] (float a, float bb, float t) { return a * (1.0f - t) + bb * t; };
+            float tp = gPlate.process (lin (dbToGain (b * sh.plateEndDb), dbToGain (b * sh.platePhDb), ph));
+            float te = gEarly.process (lin (1.0f, dbToGain (b * sh.earlyPhDb), ph));
+            float tl = gLate.process  (lin (dbToGain (b * sh.latePhDb), dbToGain (b * sh.lateEndDb), bloom));
             float mix = gMix.process (params.mix);
 
             // --- excitacion ---
