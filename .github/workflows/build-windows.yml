@@ -16,8 +16,10 @@ jobs:
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pv.zip
           Expand-Archive pv.zip -DestinationPath pv
-          ./pv/pluginval.exe --strictness-level 7 --skip-gui-tests --validate-in-process "build/VelvetReverb_artefacts/Release/VST3/VELVET.vst3"
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $p = Start-Process -FilePath ./pv/pluginval.exe -ArgumentList '--strictness-level','7','--skip-gui-tests','--validate-in-process','--output-dir','pvlog','build/VelvetReverb_artefacts/Release/VST3/VELVET.vst3' -Wait -PassThru -NoNewWindow
+          Get-ChildItem pvlog -Recurse -File | Get-Content
+          if ($p.ExitCode -ne 0) { Write-Error "pluginval fallo (codigo $($p.ExitCode))"; exit 1 }
+          exit 0
       - uses: actions/upload-artifact@v5
         with:
           name: VELVET-VST3-Windows
