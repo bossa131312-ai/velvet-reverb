@@ -28,6 +28,7 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
     void mouseEnter (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
     juce::Slider slider;
     juce::String paramId, title;
 private:
@@ -45,10 +46,14 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void tick (float dt, float phrase, float bloom, float level);
     float value() const { return value01; }
 private:
     void render();
+    void ensureSize (int n);
+    float valueFromAngle (juce::Point<float>, float previous) const;
+    int nImg = 0; float sc = 1; bool ringDrag = false;
     struct Pt { float x, y, z, k, ph; };
     struct RingPt { float r, th, k, j; };
     struct DustPt { float a, r, k, y; };
@@ -81,7 +86,7 @@ private:
     VelvetProcessor& proc;
     vui::Fonts fonts;
     vui::LookAndFeel lnf { fonts };
-    juce::Image sky;
+    juce::Image sky; float skyScale = 1.0f;
     vui::Orbit orbit;
     std::vector<std::unique_ptr<vui::Knob>> knobs;
     juce::String hintTitle, hintText;

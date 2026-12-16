@@ -98,11 +98,10 @@ Knob::Knob (VelvetProcessor& proc, const juce::String& id, const juce::String& t
             std::function<void (const juce::String&)> onHint)
     : paramId (id), title (t), pink (isPink), fonts (f), hint (std::move (onHint))
 {
-    slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    slider.setSliderStyle (juce::Slider::RotaryVerticalDrag); // como dice la ayuda: arriba/abajo
     slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     slider.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
-    slider.setMouseDragSensitivity (180);
-    slider.setVelocityModeParameters (1.0, 1, 0.0, false, juce::ModifierKeys::shiftModifier);
+    slider.setMouseDragSensitivity (200);
     slider.getProperties().set ("pink", isPink);
     slider.onValueChange = [this] { repaint(); };
     slider.setTitle (title);
@@ -131,10 +130,9 @@ void Knob::paint (juce::Graphics& g)
 }
 
 void Knob::mouseEnter (const juce::MouseEvent&) { if (hint) hint (paramId); }
+void Knob::mouseDown (const juce::MouseEvent& e) { slider.setMouseDragSensitivity (e.mods.isShiftDown() ? 800 : 200); } // Mayus = ajuste fino
 
 // ---------------------------------------------------------------- planeta
-static constexpr int kImg = 425;          // imagen interna (1,25x del componente de 340: calidad vs CPU)
-static constexpr float kS = 425.0f / 470.0f; // unidades del diseno (470) -> pixeles de imagen
 
 Orbit::Orbit (VelvetProcessor& proc)
     : attachment (*proc.state.getParameter ("breathe"), [this] (float v) { value01 = v / 100.0f; repaint(); }, nullptr)
@@ -152,18 +150,49 @@ Orbit::Orbit (VelvetProcessor& proc)
         ring.push_back ({ bands[b][0] + (bands[b][1] - bands[b][0]) * rnd.nextFloat(), rnd.nextFloat() * 6.2832f, rnd.nextFloat(), rnd.nextFloat() - 0.5f });
     }
     for (int k = 0; k < 220; ++k) dust.push_back ({ rnd.nextFloat() * 6.2832f, 1.2f + rnd.nextFloat() * 1.4f, rnd.nextFloat(), rnd.nextFloat() - 0.5f });
-    acc.assign ((size_t) kImg * kImg * 4, 0.0f);
-    img = juce::Image (juce::Image::ARGB, kImg, kImg, true);
+    ensureSize (340);
     attachment.sendInitialUpdate();
     setTitle ("Respiración");
 }
 
-void Orbit::mouseDown (const juce::MouseEvent& e) { attachment.beginGesture(); dragStart = value01; dragY = (float) e.position.y; }
+void Orbit::ensureSize (int n)
+{
+    n = juce::jlimit (340, 680, n);
+    if (n == nImg) return;
+    nImg = n; sc = (float) n / 470.0f;
+    acc.assign ((size_t) n * (size_t) n * 4, 0.0f);
+    img = juce::Image (juce::Image::ARGB, n, n, true);
+}
+
+// Angulo del puntero sobre el aro -> valor (el aro va de -140 a +140 grados, hueco abajo)
+float Orbit::valueFromAngle (juce::Point<float> p, float previous) const
+{
+    const auto c = getLocalBounds().toFloat().getCentre();
+    float deg = juce::radiansToDegrees (std::atan2 (p.x - c.x, c.y - p.y)); // 0 arriba, horario
+    if (deg > 140.0f || deg < -140.0f) return previous < 0.5f ? 0.0f : 1.0f; // en el hueco: se queda en el extremo
+    return (deg + 140.0f) / 280.0f;
+}
+
+void Orbit::mouseDown (const juce::MouseEvent& e)
+{
+    attachment.beginGesture(); dragStart = value01; dragY = (float) e.position.y;
+    const auto c = getLocalBounds().toFloat().getCentre();
+    const float ringR = (float) getWidth() * 214.0f / 470.0f;
+    // sobre el aro: se agarra y gira siguiendo el raton; en el planeta: arrastre vertical
+    ringDrag = std::abs (e.position.getDistanceFrom (c) - ringR) < 36.0f;
+    if (ringDrag) attachment.setValueAsPartOfGesture (std::round (valueFromAngle (e.position, value01) * 100.0f));
+}
 void Orbit::mouseDrag (const juce::MouseEvent& e)
 {
-    const float scale = e.mods.isShiftDown() ? 900.0f : 250.0f;
-    const float v = juce::jlimit (0.0f, 1.0f, dragStart + (dragY - (float) e.position.y) / scale);
+    float v;
+    if (ringDrag) v = valueFromAngle (e.position, value01);
+    else v = juce::jlimit (0.0f, 1.0f, dragStart + (dragY - (float) e.position.y) / (e.mods.isShiftDown() ? 900.0f : 250.0f));
     attachment.setValueAsPartOfGesture (std::round (v * 100.0f));
+}
+void Orbit::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
+{
+    const float d = (w.deltaY != 0 ? w.deltaY : w.deltaX) * (w.isReversed ? -1.0f : 1.0f);
+    attachment.setValueAsCompleteGesture (juce::jlimit (0.0f, 100.0f, std::round (value01 * 100.0f + (d > 0 ? 2.0f : -2.0f))));
 }
 void Orbit::mouseUp (const juce::MouseEvent&) { attachment.endGesture(); }
 void Orbit::mouseDoubleClick (const juce::MouseEvent&) { attachment.setValueAsCompleteGesture (55.0f); }
@@ -182,6 +211,8 @@ void Orbit::tick (float dt, float phrase, float bloom, float level)
 
 void Orbit::render()
 {
+    ensureSize (juce::roundToInt (340.0f * juce::jlimit (1.0f, 2.0f, juce::Component::getApproximateScaleFactorForComponent (this))));
+    const int kImg = nImg; const float kS = sc;
     std::fill (acc.begin(), acc.end(), 0.0f);
     const float A[3] = { 255, 111, 181 }, B[3] = { 79, 227, 214 };
     auto mix = [&] (float m, float* out) { m = juce::jlimit (0.0f, 1.0f, m); for (int i = 0; i < 3; ++i) out[i] = (A[i] + (B[i] - A[i]) * m) / 255.0f; };
@@ -333,6 +364,7 @@ void Orbit::paint (juce::Graphics& g)
 VelvetEditor::VelvetEditor (VelvetProcessor& p) : AudioProcessorEditor (p), proc (p), orbit (p)
 {
     setLookAndFeel (&lnf);
+    setOpaque (true);
     buildSky();
     addAndMakeVisible (orbit);
     orbit.addMouseListener (this, false);
@@ -354,9 +386,9 @@ VelvetEditor::~VelvetEditor() { stopTimer(); setLookAndFeel (nullptr); }
 
 void VelvetEditor::buildSky()
 {
-    sky = juce::Image (juce::Image::ARGB, W * 2, H * 2, true);
+    sky = juce::Image (juce::Image::RGB, juce::roundToInt (W * skyScale), juce::roundToInt (H * skyScale), true);
     juce::Graphics g (sky);
-    g.addTransform (juce::AffineTransform::scale (2.0f));
+    g.addTransform (juce::AffineTransform::scale (skyScale));
     g.fillAll (cWin);
     juce::Random rnd (11);
     auto blob = [&] (float x, float y, float r, juce::Colour col, float a) {
@@ -422,7 +454,9 @@ static void panel (juce::Graphics& g, juce::Rectangle<int> r)
 
 void VelvetEditor::paint (juce::Graphics& g)
 {
-    g.drawImage (sky, getLocalBounds().toFloat());
+    const float s = juce::jlimit (1.0f, 3.0f, juce::Component::getApproximateScaleFactorForComponent (this));
+    if (std::abs (s - skyScale) > 0.01f) { skyScale = s; buildSky(); }
+    g.drawImage (sky, getLocalBounds().toFloat()); // misma escala que la pantalla: copia directa, sin remuestrear
 
     // ---- cabecera
     {
