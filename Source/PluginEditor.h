@@ -52,8 +52,7 @@ public:
 private:
     void render();
     void ensureSize (int n);
-    float valueFromAngle (juce::Point<float>, float previous) const;
-    int nImg = 0; float sc = 1; bool ringDrag = false;
+    int nImg = 0; float sc = 1;
     struct Pt { float x, y, z, k, ph; };
     struct RingPt { float r, th, k, j; };
     struct DustPt { float a, r, k, y; };
@@ -61,7 +60,7 @@ private:
     std::vector<float> acc; // RGBA premultiplicado
     juce::Image img;
     juce::ParameterAttachment attachment;
-    float value01 = 0.55f, dragStart = 0, dragY = 0;
+    float value01 = 0.5f, dragStart = 0; juce::Point<float> dragPos;
     float rotY = 0, ringA = 0, sb = 0, sl = 0, clock = 0;
 };
 

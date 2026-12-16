@@ -118,7 +118,7 @@ private:
 struct BreathShape {
     float platePhDb = -1.0f, plateEndDb = 0.0f;
     float earlyPhDb = -20.0f;
-    float latePhDb = -40.0f, lateEndDb = 12.0f;
+    float latePhDb = -20.0f, lateEndDb = 12.0f; // 1.0.2: el hall ya no desaparece del todo al cantar
     float bloomMs = 300.0f, holdMs = 100.0f;
 };
 
@@ -178,10 +178,10 @@ public:
         if (snap) { gMakeup.z = dbToGain (makeupDb (p.breathe)); gMix.z = p.mix; gWidth.z = p.width; gBody.z = dbToGain (p.bodyDb); gOut.z = dbToGain (p.outDb); gOn.z = p.on ? 1.0f : 0.0f; }
     }
     // Compensacion: al respirar, la cola baja mientras cantas; esta ganancia devuelve la reverb
-    // total al nivel de Respiracion 0, como en la prueba a ciegas (medido con la voz de Esty, 16-12-2026).
+    // total al nivel de Respiracion 0, como en la prueba a ciegas (medido con la voz de Esty, 16-12-2026; recalibrada en 1.0.2 con el hall a -20 dB al cantar).
     // Sin ella, mas Respiracion daba MENOS reverb en las pausas que un reverb normal.
     static float makeupDb (float b) {
-        static constexpr float xs[5] = { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f }, ys[5] = { 0.0f, 3.8f, 4.9f, 5.2f, 5.3f };
+        static constexpr float xs[5] = { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f }, ys[5] = { 0.0f, 2.7f, 4.1f, 4.7f, 4.7f };
         b = std::clamp (b, 0.0f, 1.0f);
         for (int i = 0; i < 4; ++i)
             if (b <= xs[i + 1]) return ys[i] + (ys[i + 1] - ys[i]) * (b - xs[i]) / (xs[i + 1] - xs[i]);

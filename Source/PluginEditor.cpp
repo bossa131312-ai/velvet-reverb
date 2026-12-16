@@ -164,29 +164,19 @@ void Orbit::ensureSize (int n)
     img = juce::Image (juce::Image::ARGB, n, n, true);
 }
 
-// Angulo del puntero sobre el aro -> valor (el aro va de -140 a +140 grados, hueco abajo)
-float Orbit::valueFromAngle (juce::Point<float> p, float previous) const
-{
-    const auto c = getLocalBounds().toFloat().getCentre();
-    float deg = juce::radiansToDegrees (std::atan2 (p.x - c.x, c.y - p.y)); // 0 arriba, horario
-    if (deg > 140.0f || deg < -140.0f) return previous < 0.5f ? 0.0f : 1.0f; // en el hueco: se queda en el extremo
-    return (deg + 140.0f) / 280.0f;
-}
-
 void Orbit::mouseDown (const juce::MouseEvent& e)
 {
-    attachment.beginGesture(); dragStart = value01; dragY = (float) e.position.y;
-    const auto c = getLocalBounds().toFloat().getCentre();
-    const float ringR = (float) getWidth() * 214.0f / 470.0f;
-    // sobre el aro: se agarra y gira siguiendo el raton; en el planeta: arrastre vertical
-    ringDrag = std::abs (e.position.getDistanceFrom (c) - ringR) < 36.0f;
-    if (ringDrag) attachment.setValueAsPartOfGesture (std::round (valueFromAngle (e.position, value01) * 100.0f));
+    // 1.0.2: sin saltos. Se agarra en cualquier punto y se arrastra como un mando normal:
+    // arriba o a la derecha sube, abajo o a la izquierda baja (Mayus = fino). Antes el aro
+    // saltaba al angulo del clic y confundia.
+    attachment.beginGesture(); dragStart = value01; dragPos = e.position;
+    setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
 }
 void Orbit::mouseDrag (const juce::MouseEvent& e)
 {
-    float v;
-    if (ringDrag) v = valueFromAngle (e.position, value01);
-    else v = juce::jlimit (0.0f, 1.0f, dragStart + (dragY - (float) e.position.y) / (e.mods.isShiftDown() ? 900.0f : 250.0f));
+    const auto d = e.position - dragPos;
+    const float px = e.mods.isShiftDown() ? 900.0f : 260.0f;
+    const float v = juce::jlimit (0.0f, 1.0f, dragStart + (d.x - d.y) / px);
     attachment.setValueAsPartOfGesture (std::round (v * 100.0f));
 }
 void Orbit::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
@@ -194,8 +184,8 @@ void Orbit::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetai
     const float d = (w.deltaY != 0 ? w.deltaY : w.deltaX) * (w.isReversed ? -1.0f : 1.0f);
     attachment.setValueAsCompleteGesture (juce::jlimit (0.0f, 100.0f, std::round (value01 * 100.0f + (d > 0 ? 2.0f : -2.0f))));
 }
-void Orbit::mouseUp (const juce::MouseEvent&) { attachment.endGesture(); }
-void Orbit::mouseDoubleClick (const juce::MouseEvent&) { attachment.setValueAsCompleteGesture (55.0f); }
+void Orbit::mouseUp (const juce::MouseEvent&) { attachment.endGesture(); setMouseCursor (juce::MouseCursor::NormalCursor); }
+void Orbit::mouseDoubleClick (const juce::MouseEvent&) { attachment.setValueAsCompleteGesture (50.0f); }
 
 void Orbit::tick (float dt, float phrase, float bloom, float level)
 {
@@ -600,7 +590,7 @@ void VelvetEditor::paintOverChildren (juce::Graphics& g)
     g.setFont (fonts.get (fonts.regular, 14.0f)); g.setColour (cText2);
     g.drawText (hintText, 22 + tw, H - 30, 760 - tw, 30, juce::Justification::centredLeft, true);
     g.setColour (cText3);
-    g.drawText (u8 ("Arrastra arriba o abajo · doble clic restablece · 1.0"), W - 22 - 380, H - 30, 380, 30, juce::Justification::centredRight);
+    g.drawText (u8 ("Arrastra arriba o abajo · Mayús = fino · doble clic restablece · 1.0.2"), W - 22 - 380, H - 30, 380, 30, juce::Justification::centredRight);
 }
 
 void VelvetEditor::timerCallback()

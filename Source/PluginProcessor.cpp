@@ -17,10 +17,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout VelvetProcessor::layout()
     using P = juce::AudioParameterFloat; using R = juce::NormalisableRange<float>;
     using A = juce::AudioParameterFloatAttributes;
     juce::AudioProcessorValueTreeState::ParameterLayout l;
-    l.add (std::make_unique<P> (juce::ParameterID { "breathe", 1 }, "Respiracion", R (0, 100, 1), 55.0f, A().withLabel ("%")));
-    l.add (std::make_unique<P> (juce::ParameterID { "mix", 1 }, "Mezcla", R (0, 100, 1), 24.0f, A().withLabel ("%")));
-    l.add (std::make_unique<P> (juce::ParameterID { "decay", 1 }, "Cola", R (0.8f, 8.0f, 0.01f, 0.5f), 2.4f, A().withLabel ("s")));
-    l.add (std::make_unique<P> (juce::ParameterID { "predelay", 1 }, "Pre-delay", R (0, 150, 1), 12.0f, A().withLabel ("ms")));
+    l.add (std::make_unique<P> (juce::ParameterID { "breathe", 1 }, "Respiracion", R (0, 100, 1), 50.0f, A().withLabel ("%")));
+    l.add (std::make_unique<P> (juce::ParameterID { "mix", 1 }, "Mezcla", R (0, 100, 1), 30.0f, A().withLabel ("%")));
+    l.add (std::make_unique<P> (juce::ParameterID { "decay", 1 }, "Cola", R (0.8f, 8.0f, 0.01f, 0.5f), 3.5f, A().withLabel ("s")));
+    l.add (std::make_unique<P> (juce::ParameterID { "predelay", 1 }, "Pre-delay", R (0, 150, 1), 20.0f, A().withLabel ("ms")));
     l.add (std::make_unique<P> (juce::ParameterID { "bright", 1 }, "Brillo", R (0, 100, 1), 55.0f, A().withLabel ("%")));
     l.add (std::make_unique<P> (juce::ParameterID { "hold", 1 }, "Retencion", R (40, 400, 1), 100.0f, A().withLabel ("ms")));
     l.add (std::make_unique<P> (juce::ParameterID { "bloom", 1 }, "Floracion", R (100, 1000, 1), 300.0f, A().withLabel ("ms")));
@@ -35,18 +35,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout VelvetProcessor::layout()
 const std::vector<VelvetPreset>& VelvetProcessor::presets()
 {
     static const std::vector<VelvetPreset> list {
-        { "Balada", "Balada Velvet", 55, 2.4f, 24, "El de serie: placa mientras cantas, hall cálido en las pausas." },
-        { "Balada", "Piano y voz", 50, 2.8f, 22, "Hall más largo para huecos entre frases lentas." },
-        { "Íntimo", "Susurro cercano", 30, 1.1f, 14, "Placa corta y casi nada de hall: la voz pegada al oído." },
-        { "Íntimo", "Habitación de noche", 40, 1.4f, 18, "Un cuarto pequeño que se abre un poco al acabar la frase." },
-        { "Pop", "Pop lead", 45, 1.6f, 20, "Voz delante y seca; el hall solo asoma al final." },
-        { "Pop", "Estribillo grande", 60, 2.2f, 26, "Más espacio para dobles y coros." },
-        { "Worship", "Catedral que respira", 75, 3.8f, 29, "Hall enorme que florece en cada respiro." },
-        { "Worship", "Sala de góspel", 65, 2.9f, 25, "Sala amplia y brillante." },
-        { "Hablado", "Podcast cálido", 20, 0.9f, 10, "Casi nada: da cuerpo sin que se note el reverb." },
-        { "Hablado", "Narrador", 35, 1.3f, 14, "Un poco de aire tras cada frase dicha." },
-        { "Efecto", "Respiración extrema", 100, 4.5f, 30, "El efecto a tope, como en la prueba a ciegas." },
-        { "Efecto", "Sueño", 90, 6.0f, 35, "Colas largas que se encienden en los silencios." },
+        { "Balada", "Balada Velvet", 50, 3.5f, 30, "El de serie: placa y algo de hall mientras cantas, el hall florece en las pausas." },
+        { "Balada", "Piano y voz", 45, 4.2f, 30, "Hall más largo para huecos entre frases lentas." },
+        { "Íntimo", "Susurro cercano", 30, 1.6f, 20, "Placa corta y poco hall: la voz pegada al oído." },
+        { "Íntimo", "Habitación de noche", 40, 2.2f, 24, "Un cuarto que se abre al acabar la frase." },
+        { "Pop", "Pop lead", 45, 2.4f, 25, "Voz delante; el hall asoma sobre todo al final." },
+        { "Pop", "Estribillo grande", 55, 3.2f, 32, "Más espacio para dobles y coros." },
+        { "Worship", "Catedral que respira", 70, 5.5f, 38, "Hall enorme que florece en cada respiro." },
+        { "Worship", "Sala de góspel", 60, 4.0f, 34, "Sala amplia y brillante." },
+        { "Hablado", "Podcast cálido", 20, 1.2f, 14, "Casi nada: da cuerpo sin que se note el reverb." },
+        { "Hablado", "Narrador", 35, 1.8f, 20, "Un poco de aire tras cada frase dicha." },
+        { "Efecto", "Respiración extrema", 100, 5.0f, 40, "El efecto a tope: casi solo placa al cantar y gran floración." },
+        { "Efecto", "Sueño", 90, 7.0f, 45, "Colas largas que se encienden en los silencios." },
     };
     return list;
 }

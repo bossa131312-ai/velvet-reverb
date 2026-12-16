@@ -3,6 +3,7 @@
 #include "../Source/PluginProcessor.h"
 #include <fstream>
 #include <cmath>
+#include <string>
 
 static std::vector<float> load (const char* path)
 {
@@ -46,6 +47,13 @@ int main (int argc, char** argv)
     auto set = [] (const char* id, float v) { return [id, v] (VelvetProcessor& p) {
         auto* prm = p.state.getParameter (id); prm->setValueNotifyingHost (prm->convertTo0to1 (v)); }; };
     struct Case { const char* name; std::function<void (VelvetProcessor&)> f; };
+    if (argc > 2 && std::string (argv[2]) == "cfg") { // velvet_params in cfg id=v id=v ...
+        std::vector<std::pair<std::string, float>> kv;
+        for (int i = 3; i < argc; ++i) { std::string a = argv[i]; auto e = a.find ('='); kv.push_back ({ a.substr (0, e), std::stof (a.substr (e + 1)) }); }
+        auto r = run (x, [&] (VelvetProcessor& p) { for (auto& [id, v] : kv) { auto* prm = p.state.getParameter (id); prm->setValueNotifyingHost (prm->convertTo0to1 (v)); } });
+        std::printf ("reverb %.1f  pausas %.1f  cantando %.1f  salida %.1f\n", r.wetDb, r.wetPausesDb, r.wetSingDb, r.outDb);
+        return 0;
+    }
     if (argc > 2) { // curva de compensacion: mezcla 100 (solo reverb), respiracion 0..100
         std::printf ("%-6s %8s %9s %9s\n", "resp", "total", "pausas", "cantando");
         for (float br : { 0.f, 25.f, 50.f, 55.f, 75.f, 100.f }) {
