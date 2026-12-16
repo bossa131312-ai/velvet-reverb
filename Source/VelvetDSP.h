@@ -118,7 +118,7 @@ private:
 struct BreathShape {
     float platePhDb = -1.0f, plateEndDb = 0.0f;
     float earlyPhDb = -20.0f;
-    float latePhDb = -40.0f, lateEndDb = 12.0f;
+    float latePhDb = -20.0f, lateEndDb = 12.0f; // 1.0.2: el hall ya no desaparece del todo al cantar
     float bloomMs = 300.0f, holdMs = 100.0f;
 };
 
@@ -128,6 +128,11 @@ struct Params {
     float predelayMs = 20.0f; // 0..150
     float breathe = 0.7f;     // 0..1 (0 = reverb normal)
     float toneHz = 7000.0f;   // amortiguacion
+    float width = 1.0f;       // 0..1.2 anchura estereo de la cola (M/S)
+    float warmth = 0.10f;     // 0..0.3 saturacion suave de la cola (Calor)
+    float bodyDb = 0.0f;      // -3.6..+5.4 dB estante de graves de la cola a 250 Hz (Cuerpo)
+    float outDb = 0.0f;       // -12..+12 dB salida
+    bool on = true;           // false = senal seca (bypass suave)
     BreathShape shape;
 };
 
@@ -147,18 +152,19 @@ public:
         early.prepare ((int) (0.08f * fs));
         for (int i = 0; i < 8; ++i) { erTap[(size_t) i] = (int) (erMs[i] * 0.001f * fs); erGain[(size_t) i] = erG[i]; erP[(size_t) i] = erPan[i]; }
         outHP[0].set (150.0f, fs); outHP[1].set (150.0f, fs);
+        bodyLP[0].set (250.0f, fs); bodyLP[1].set (250.0f, fs);
         env.setMs (8.0f, fs);
         refFall = 6.0f / fs;
         phSlew.set (30.0f, 60.0f, fs);
-        bloomSlew.set (params.shape.bloomMs, 40.0f, fs);
-        for (auto* s : { &gPlate, &gEarly, &gLate, &gMix }) s->set (20.0f, 20.0f, fs);
+        bloomSlew.set (params.shape.bloomMs / 3.0f, 40.0f, fs);
+        for (auto* s : { &gPlate, &gEarly, &gLate, &gMix, &gWidth, &gBody, &gOut, &gOn, &gMakeup }) s->set (20.0f, 20.0f, fs);
         holdSamples = (int) (params.shape.holdMs * 0.001f * fs);
         reset();
         setParams (params, true);
     }
     void reset() {
         pre.clear(); for (auto& a : diff) a.clear(); plate.reset(); hall.reset(); early.clear();
-        inHP.reset(); inLP.reset(); outHP[0].reset(); outHP[1].reset();
+        inHP.reset(); inLP.reset(); outHP[0].reset(); outHP[1].reset(); bodyLP[0].reset(); bodyLP[1].reset();
         env.reset(); refLevel = -60.0f; phSlew.z = 0; bloomSlew.z = 1; sinceActive = 1 << 30;
     }
     void setParams (const Params& p, bool snap = false) {
@@ -167,9 +173,19 @@ public:
         hall.setDecay (p.decay);
         plate.setDamping (std::min (p.toneHz, 0.45f * fs));
         hall.setDamping (std::min (p.toneHz * 0.8f, 0.45f * fs));
-        bloomSlew.set (std::clamp (p.shape.bloomMs, 20.0f, 2000.0f), 40.0f, fs);
+        bloomSlew.set (std::clamp (p.shape.bloomMs, 20.0f, 2000.0f) / 3.0f, 40.0f, fs); // llega al 95 % en bloomMs
         holdSamples = (int) (std::clamp (p.shape.holdMs, 10.0f, 1000.0f) * 0.001f * fs);
-        if (snap) gMix.z = p.mix;
+        if (snap) { gMakeup.z = dbToGain (makeupDb (p.breathe)); gMix.z = p.mix; gWidth.z = p.width; gBody.z = dbToGain (p.bodyDb); gOut.z = dbToGain (p.outDb); gOn.z = p.on ? 1.0f : 0.0f; }
+    }
+    // Compensacion: al respirar, la cola baja mientras cantas; esta ganancia devuelve la reverb
+    // total al nivel de Respiracion 0, como en la prueba a ciegas (medido con la voz de Esty, 16-12-2026; recalibrada en 1.0.2 con el hall a -20 dB al cantar).
+    // Sin ella, mas Respiracion daba MENOS reverb en las pausas que un reverb normal.
+    static float makeupDb (float b) {
+        static constexpr float xs[5] = { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f }, ys[5] = { 0.0f, 2.7f, 4.1f, 4.7f, 4.7f };
+        b = std::clamp (b, 0.0f, 1.0f);
+        for (int i = 0; i < 4; ++i)
+            if (b <= xs[i + 1]) return ys[i] + (ys[i + 1] - ys[i]) * (b - xs[i]) / (xs[i + 1] - xs[i]);
+        return ys[4];
     }
     // Indicadores para la interfaz (0..1)
     float phraseLevel() const { return phSlew.z; }
@@ -178,6 +194,7 @@ public:
     void process (float* L, float* R, int n) {
         const float pdel = std::clamp (params.predelayMs, 0.0f, 150.0f) * 0.001f * fs;
         const float b = std::clamp (params.breathe, 0.0f, 1.0f);
+        const float makeupDb_ = dbToGain (makeupDb (b));
         for (int i = 0; i < n; ++i) {
             const float dryL = L[i], dryR = R != nullptr ? R[i] : L[i];
             const float mono = 0.5f * (dryL + dryR);
@@ -202,6 +219,11 @@ public:
             float te = gEarly.process (lin (1.0f, dbToGain (b * sh.earlyPhDb), ph));
             float tl = gLate.process  (lin (dbToGain (b * sh.latePhDb), dbToGain (b * sh.lateEndDb), bloom));
             float mix = gMix.process (params.mix);
+            float wid = gWidth.process (std::clamp (params.width, 0.0f, 1.5f));
+            float body = gBody.process (dbToGain (std::clamp (params.bodyDb, -12.0f, 12.0f)));
+            float og = gOut.process (dbToGain (std::clamp (params.outDb, -24.0f, 24.0f)));
+            float on = gOn.process (params.on ? 1.0f : 0.0f);
+            float mk = gMakeup.process (makeupDb_);
 
             // --- excitacion ---
             pre.push (mono);
@@ -220,10 +242,19 @@ public:
             }
             float wL = 0.55f * tp * pL + 0.65f * (0.45f * te * eL + 0.9f * tl * hL);
             float wR = 0.55f * tp * pR + 0.65f * (0.45f * te * eR + 0.9f * tl * hR);
-            wL = outHP[0].process (wL); wR = outHP[1].process (wR);
+            wL = outHP[0].process (wL) * mk; wR = outHP[1].process (wR) * mk;
+            // Cuerpo: estante de graves (250 Hz) solo en la cola
+            wL += (body - 1.0f) * bodyLP[0].process (wL); wR += (body - 1.0f) * bodyLP[1].process (wR);
+            // Calor: saturacion suave con ganancia unidad en senal pequena
+            const float drive = 1.0f + 80.0f * std::clamp (params.warmth, 0.0f, 0.3f); // la cola es floja (~-30 dBFS): hace falta empuje para que se note
+            if (drive > 1.001f) { wL = std::tanh (drive * wL) / drive; wR = std::tanh (drive * wR) / drive; }
+            // Anchura: lado (S) escalado
+            const float m = 0.5f * (wL + wR), s = 0.5f * (wL - wR) * wid;
+            wL = m + s; wR = m - s;
 
-            L[i] = dryL * (1.0f - mix) + mix * 2.0f * wL;
-            if (R != nullptr) R[i] = dryR * (1.0f - mix) + mix * 2.0f * wR;
+            const float wetL = dryL * (1.0f - mix) + mix * 2.0f * wL, wetR = dryR * (1.0f - mix) + mix * 2.0f * wR;
+            L[i] = og * (on * wetL + (1.0f - on) * dryL);
+            if (R != nullptr) R[i] = og * (on * wetR + (1.0f - on) * dryR);
         }
     }
 private:
@@ -231,7 +262,8 @@ private:
     Delay pre, early; OnePoleHP inHP; OnePoleLP inLP; std::array<Allpass, 4> diff;
     FDN8 plate, hall; std::array<OnePoleHP, 2> outHP;
     std::array<int, 8> erTap {}; std::array<float, 8> erGain {}, erP {};
-    OnePoleLP env; float refLevel = -60.0f, refFall = 0.000125f; Slew phSlew, bloomSlew, gPlate, gEarly, gLate, gMix;
+    OnePoleLP env; float refLevel = -60.0f, refFall = 0.000125f; Slew phSlew, bloomSlew, gPlate, gEarly, gLate, gMix, gWidth, gBody, gOut, gOn, gMakeup;
+    std::array<OnePoleLP, 2> bodyLP;
     int holdSamples = 7200, sinceActive = 1 << 30;
 };
 
